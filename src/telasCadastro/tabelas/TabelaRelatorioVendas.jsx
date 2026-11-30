@@ -1,14 +1,15 @@
 import { Button, Container, Spinner, Table, Modal, Col, FloatingLabel, Form, Card, Row, Pagination, ButtonGroup, Badge } from "react-bootstrap";
 import { useSelector, useDispatch } from "react-redux";
-import { buscarVendas } from "../../redux/redutores/vendaReducer";
+import { buscarVendas, exportarVendas } from "../../redux/redutores/vendaReducer";
 import ESTADO from "../../recursos/estado";
 import { toast } from "react-toastify";
-import { useRef, useEffect, useState } from "react";
+import { useRef, useEffect, useState, useMemo } from "react";
 import { useAuth } from "../../contexto/AuthContext";
-import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend } from 'chart.js';
-import { Bar } from 'react-chartjs-2';
+// Caso utilize gráfico, instale: npm install chart.js react-chartjs-2
+import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, ArcElement, Title, Tooltip, Legend } from 'chart.js';
+import { Bar, Doughnut } from 'react-chartjs-2';
 
-ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
+ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, Title, Tooltip, Legend);
 
 export default function RelatorioVendas(props) {
     const { estado, mensagem, vendas = [], totalRegistros = 0 } = useSelector(state => state.venda);
@@ -17,6 +18,7 @@ export default function RelatorioVendas(props) {
     const [modoVisualizacao, setModoVisualizacao] = useState("tabela"); // "tabela" ou "grafico"
     const [mostrarItens, setMostrarItens] = useState(false);
     const [vendaSelecionada, setVendaSelecionada] = useState(null);
+    const [exportando, setExportando] = useState(false);
 
     const totalDePaginas = Math.ceil(totalRegistros / props.itensPorPagina) || 1;
     const sucessoExibido = useRef(false);
@@ -72,16 +74,47 @@ export default function RelatorioVendas(props) {
         props.setPaginaAtual(1);
     };
 
-    // Funções de Download (Simuladas - Integre com sua biblioteca de preferência)
-    const exportarExcel = () => {
-        toast.success("Gerando relatório em Excel...");
-        // Exemplo: exportar usando a biblioteca 'xlsx'
+    const acionarDownload = async (formato) => {
+        if (exportando) return;
+        const toastId = `exportar-${formato}`;
+
+        try {
+            setExportando(true);
+            toast.info(
+                <div className="d-flex align-items-center">
+                    <Spinner animation="border" size="sm" className="me-2" />
+                    <span>Gerando relatório em {formato === "pdf" ? "PDF" : "Excel"}...</span>
+                </div>,
+                { toastId, autoClose: false }
+            );
+
+            // Remove limit e offset da paginação de tela para exportar tudo do filtro
+            const { limit, offset, ...filtrosRelatorio } = props.filtros || {};
+
+            const resultado = await dispatch(
+                exportarVendas({
+                    ...props.filtros,
+                    formato: formato
+                })
+            ).unwrap();
+
+            toast.dismiss(toastId);
+            if (estado.ERRO /*&& resultado?.status === false*/) {
+                toast.error(resultado.mensagem || "Erro ao gerar o relatório.");
+            } else
+            if(estado.PENDENTE /*&& resultado?.status === true*/) {
+                toast.success(resultado?.mensagem || "Download concluído!", { autoClose: 2500 });
+            }
+        } catch (erro) {
+            toast.dismiss(toastId);
+            toast.error(erro?.mensagem || erro?.message || "Erro ao exportar o relatório.");
+        } finally {
+            setExportando(false);
+        }
     };
 
-    const exportarPDF = () => {
-        toast.success("Gerando relatório estilizado em PDF...");
-        // Exemplo: exportar usando 'jspdf' ou 'html2pdf.js'
-    };
+    const exportarExcel = () => acionarDownload("excel");
+    const exportarPDF = () => acionarDownload("pdf");
 
     useEffect(() => {
         dispatch(buscarVendas({
@@ -144,6 +177,106 @@ export default function RelatorioVendas(props) {
         ],
     };
 
+    const metricasGraficos = useMemo(() => {
+        const porFormaPagamento = {};
+        const porStatus = { PAGO: 0, PENDENTE: 0, CANCELADO: 0 };
+        const faturamentoPorDia = {};
+        const qtdPorProduto = {};
+
+        for (const venda of vendas) {
+            const valor = Number(venda.total) || 0;
+            const pagamento = venda.forma_pagamento || "N/D";
+            const status = (venda.status || "PENDENTE").toUpperCase();
+            const dataFormatada = venda.criado_em
+                ? new Date(venda.criado_em).toLocaleDateString("pt-BR")
+                : "Sem data";
+
+            // 1. Faturamento por forma de pagamento
+            porFormaPagamento[pagamento] = (porFormaPagamento[pagamento] || 0) + valor;
+
+            // 2. Valor total por status da venda
+            porStatus[status] = (porStatus[status] || 0) + valor;
+
+            // 3. Faturamento agrupado por dia (evita várias barras soltas no mesmo dia)
+            faturamentoPorDia[dataFormatada] = (faturamentoPorDia[dataFormatada] || 0) + valor;
+
+            // 4. Quantidade vendida por produto (a partir de venda.itens)
+            if (Array.isArray(venda.itens)) {
+                for (const item of venda.itens) {
+                    const nomeProduto = item.produto?.descricao || `Produto #${item.produto?.id || "?"}`;
+                    const qtd = Number(item.quantidade) || 0;
+                    qtdPorProduto[nomeProduto] = (qtdPorProduto[nomeProduto] || 0) + qtd;
+                }
+            }
+        }
+
+        const dadosFaturamentoDia = {
+            labels: Object.keys(faturamentoPorDia),
+            datasets: [
+                {
+                    label: "Faturamento (R$)",
+                    data: Object.values(faturamentoPorDia),
+                    backgroundColor: "rgba(13, 110, 253, 0.7)",
+                    borderColor: "rgba(13, 110, 253, 1)",
+                    borderWidth: 1,
+                },
+            ],
+        };
+
+        const dadosFormaPagamento = {
+            labels: Object.keys(porFormaPagamento),
+            datasets: [
+                {
+                    label: "Valor (R$)",
+                    data: Object.values(porFormaPagamento),
+                    backgroundColor: [
+                        "#198754",
+                        "#0dcaf0",
+                        "#0d6efd",
+                        "#ffc107",
+                        "#6c757d",
+                    ],
+                },
+            ],
+        };
+
+        const dadosStatus = {
+            labels: Object.keys(porStatus),
+            datasets: [
+                {
+                    label: "Total por Status (R$)",
+                    data: Object.values(porStatus),
+                    backgroundColor: ["#198754", "#ffc107", "#dc3545"],
+                },
+            ],
+        };
+
+        // Top 5 produtos mais vendidos em unidades
+        const topProdutos = Object.entries(qtdPorProduto)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 5);
+
+            const dadosTopProdutos = {
+                labels: topProdutos.map(([nome]) => nome),
+                datasets: [
+                    {
+                        label: "Unidades vendidas",
+                        data: topProdutos.map(([, qtd]) => qtd),
+                        backgroundColor: "rgba(25, 135, 84, 0.75)",
+                        borderColor: "rgba(25, 135, 84, 1)",
+                        borderWidth: 1,
+                    },
+                ],
+            };
+
+        return {
+            dadosFaturamentoDia,
+            dadosFormaPagamento,
+            dadosStatus,
+            dadosTopProdutos,
+        };
+    }, [vendas]);
+
     return (
         <Container className="mt-4 p-4 shadow-sm bg-white rounded border" style={{ opacity: estado === ESTADO.PENDENTE ? 0.5 : 1 }}>
             
@@ -172,11 +305,23 @@ export default function RelatorioVendas(props) {
                     </ButtonGroup>
 
                     {/* Botões de Download Superior Direito */}
-                    <Button variant="outline-success" className="d-flex align-items-center shadow-sm" onClick={exportarExcel} title="Baixar Excel">
-                        <i className="bi bi-file-earmark-excel-fill fs-5 me-1"></i> Excel
+                    <Button 
+                        variant="outline-success" 
+                        className="d-flex align-items-center shadow-sm" 
+                        onClick={exportarExcel} 
+                        disabled={exportando}
+                        title="Baixar Excel"
+                    >
+                        <i className="bi bi-file-earmark-excel-fill fs-5 me-1"></i> {exportando ? "Gerando..." : "Excel"}
                     </Button>
-                    <Button variant="outline-danger" className="d-flex align-items-center shadow-sm" onClick={exportarPDF} title="Baixar PDF">
-                        <i className="bi bi-file-earmark-pdf-fill fs-5 me-1"></i> PDF
+                    <Button 
+                        variant="outline-danger" 
+                        className="d-flex align-items-center shadow-sm" 
+                        onClick={exportarPDF} 
+                        disabled={exportando}
+                        title="Baixar PDF"
+                    >
+                        <i className="bi bi-file-earmark-pdf-fill fs-5 me-1"></i> {exportando ? "Gerando..." : "PDF"}
                     </Button>
                 </div>
             </div>
@@ -351,21 +496,78 @@ export default function RelatorioVendas(props) {
                 </div>
             ) : (
                 /* EXIBIÇÃO EM GRÁFICO */
-                <Card className="border-0 shadow-sm p-4">
-                    <div style={{ height: '400px', display: 'flex', justifyContent: 'center' }}>
-                        <Bar 
-                            data={dadosGrafico} 
-                            options={{ 
-                                responsive: true, 
-                                maintainAspectRatio: false,
-                                plugins: {
-                                    legend: { position: 'top' },
-                                    title: { display: true, text: 'Desempenho de Vendas por Período' }
-                                }
-                            }} 
-                        />
-                    </div>
-                </Card>
+                <Row className="g-4">
+                    <Col md={6}>
+                        <Card className="border-0 shadow-sm p-3 h-100">
+                            <div style={{ height: "320px" }}>
+                                <Bar
+                                    data={metricasGraficos.dadosFaturamentoDia}
+                                    options={{
+                                        responsive: true,
+                                        maintainAspectRatio: false,
+                                        plugins: {
+                                            title: { display: true, text: "Faturamento por Dia (R$)" },
+                                        },
+                                    }}
+                                />
+                            </div>
+                        </Card>
+                    </Col>
+
+                    <Col md={6}>
+                        <Card className="border-0 shadow-sm p-3 h-100">
+                            <div style={{ height: "320px" }}>
+                                <Doughnut
+                                    data={metricasGraficos.dadosFormaPagamento}
+                                    options={{
+                                        responsive: true,
+                                        maintainAspectRatio: false,
+                                        plugins: {
+                                            legend: { position: "right" },
+                                            title: { display: true, text: "Vendas por Forma de Pagamento" },
+                                        },
+                                    }}
+                                />
+                            </div>
+                        </Card>
+                    </Col>
+
+                    <Col md={6}>
+                        <Card className="border-0 shadow-sm p-3 h-100">
+                            <div style={{ height: "320px" }}>
+                                <Bar
+                                    data={metricasGraficos.dadosTopProdutos}
+                                    options={{
+                                        responsive: true,
+                                        maintainAspectRatio: false,
+                                        indexAxis: "y",
+                                        plugins: {
+                                            title: { display: true, text: "Top 5 Produtos por Quantidade" },
+                                        },
+                                    }}
+                                />
+                            </div>
+                        </Card>
+                    </Col>
+
+                    <Col md={6}>
+                        <Card className="border-0 shadow-sm p-3 h-100">
+                            <div style={{ height: "320px" }}>
+                                <Doughnut
+                                    data={metricasGraficos.dadosStatus}
+                                    options={{
+                                        responsive: true,
+                                        maintainAspectRatio: false,
+                                        plugins: {
+                                            legend: { position: "right" },
+                                            title: { display: true, text: "Valor por Status (Pago / Pendente / Cancelado)" },
+                                        },
+                                    }}
+                                />
+                            </div>
+                        </Card>
+                    </Col>
+                </Row>
             )}
 
             {/* MODAL PARA VISUALIZAR ITENS DA VENDA */}
