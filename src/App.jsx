@@ -11,7 +11,10 @@ import TelaCadastroCategoriaSubGrupo from "./telasCadastro/TelaCadastroCategoria
 import TelaCadastroCacamba from "./telasCadastro/TelaCadastroCacamba";
 import TelaCadastroTipoCacamba from "./telasCadastro/TelaCadastroTipoCacamba";
 import TelaCadastroUsuario from './telasCadastro/TelaCadastroUsuario.jsx';
-import TelaRelatorioVenda from './telasCadastro/TelaRelatorioVenda.jsx'; 
+import TelaRelatorioVenda from './telasCadastro/TelaRelatorioVenda.jsx';
+import TelaRelatorioSaldo from './telasCadastro/TelaRelatorioSaldo.jsx';
+import TelaRelatorioCompra from './telasCadastro/TelaRelatorioCompra.jsx';
+import TelaRelatorioLocacao from './telasCadastro/TelaRelatorioLocacao.jsx';
 import TelaMenu from './telasCadastro/TelaMenu.jsx';
 import TelaLogin from './telasCadastro/TelaLogin.jsx';
 import Tela404 from './telasCadastro/Tela404.jsx';
@@ -38,12 +41,6 @@ function App() {
         <Provider store={store}>
           <BrowserRouter>
             <Routes>
-              {
-              /*
-
-              <Route path="/Sistema/produtos" element={<TelaCadastroProduto/>} />
-
-              */}
               
               <Route path="/login" element={<TelaLogin />} />
               <Route path="*" element={<Navigate to="/login" />} />
@@ -62,6 +59,9 @@ function App() {
               <Route path="/Sistema/categorias/sub-grupo" element={<PrivateRoute> <TelaCadastroCategoriaSubGrupo/> </PrivateRoute>} />
               <Route path="/Sistema/vizualizacao-agendamento" element={<PrivateRoute> <TelaVizualizacaoAgendamento/> </PrivateRoute>} />
               <Route path="/Sistema/relatorio-vendas" element={<PrivateRoute> <TelaRelatorioVenda/> </PrivateRoute>} />
+              <Route path="/Sistema/relatorio-saldos" element={<PrivateRoute> <TelaRelatorioSaldo/> </PrivateRoute>} />
+              <Route path="/Sistema/relatorio-compras" element={<PrivateRoute> <TelaRelatorioCompra/> </PrivateRoute>} />
+              <Route path="/Sistema/relatorio-locacoes" element={<PrivateRoute> <TelaRelatorioLocacao/> </PrivateRoute>} />
               <Route path="/Sistema" element={<PrivateRoute> <TelaMenu/> </PrivateRoute>} />
               <Route path="/Sistema/*" element={<PrivateRoute> <Tela404/> </PrivateRoute>} />
             </Routes>

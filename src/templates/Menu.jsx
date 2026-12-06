@@ -63,6 +63,8 @@ export default function Menu() {
                             >
                                 <NavDropdown.Item as={Link} to="/Sistema/relatorio-saldos" className="fs-6 py-2">Relatório de Saldos</NavDropdown.Item>
                                 <NavDropdown.Item as={Link} to="/Sistema/relatorio-vendas" className="fs-6 py-2">Relatório de Vendas</NavDropdown.Item>
+                                <NavDropdown.Item as={Link} to="/Sistema/relatorio-compras" className="fs-6 py-2">Relatório de Compras</NavDropdown.Item>
+                                <NavDropdown.Item as={Link} to="/Sistema/relatorio-locacoes" className="fs-6 py-2">Relatório de Locações</NavDropdown.Item>
                             </NavDropdown>
                         ))}
                     </Nav>
